@@ -25,26 +25,22 @@ package rv_pkg is
   constant OPC_CUSTOM0: std_logic_vector(6 downto 0) := "0001011";  -- bebas untuk instruksi kustom
 
   -- Operasi ALU (internal)
-  subtype alu_op_t is std_logic_vector(4 downto 0);
-  constant ALU_ADD    : alu_op_t := "00000";
-  constant ALU_SUB    : alu_op_t := "00001";
-  constant ALU_SLL    : alu_op_t := "00010";
-  constant ALU_SLT    : alu_op_t := "00011";
-  constant ALU_SLTU   : alu_op_t := "00100";
-  constant ALU_XOR    : alu_op_t := "00101";
-  constant ALU_SRL    : alu_op_t := "00110";
-  constant ALU_SRA    : alu_op_t := "00111";
-  constant ALU_OR     : alu_op_t := "01000";
-  constant ALU_AND    : alu_op_t := "01001";
-  -- Ekstensi M (perkalian & pembagian)
-  constant ALU_MUL    : alu_op_t := "01010";
-  constant ALU_MULH   : alu_op_t := "01011";
-  constant ALU_MULHSU : alu_op_t := "01100";
-  constant ALU_MULHU  : alu_op_t := "01101";
-  constant ALU_DIV    : alu_op_t := "01110";
-  constant ALU_DIVU   : alu_op_t := "01111";
-  constant ALU_REM    : alu_op_t := "10000";
-  constant ALU_REMU   : alu_op_t := "10001";
+  subtype alu_op_t is std_logic_vector(3 downto 0);
+  constant ALU_ADD    : alu_op_t := "0000";
+  constant ALU_SUB    : alu_op_t := "0001";
+  constant ALU_SLL    : alu_op_t := "0010";
+  constant ALU_SLT    : alu_op_t := "0011";
+  constant ALU_SLTU   : alu_op_t := "0100";
+  constant ALU_XOR    : alu_op_t := "0101";
+  constant ALU_SRL    : alu_op_t := "0110";
+  constant ALU_SRA    : alu_op_t := "0111";
+  constant ALU_OR     : alu_op_t := "1000";
+  constant ALU_AND    : alu_op_t := "1001";
+  -- Ekstensi M (perkalian di ALU; pembagian sekuensial di rv32i_core)
+  constant ALU_MUL    : alu_op_t := "1010";
+  constant ALU_MULH   : alu_op_t := "1011";
+  constant ALU_MULHSU : alu_op_t := "1100";
+  constant ALU_MULHU  : alu_op_t := "1101";
 
   -- Ukuran memori (dalam word 32-bit)
   constant MAIN_WORDS : integer := 8192;   -- 32 KB program + data + stack

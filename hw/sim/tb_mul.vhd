@@ -71,35 +71,7 @@ begin
     -- (-2^31 signed) * (2^31 unsigned) = -2^62 = 0xC000_0000_0000_0000 -> high = 0xC0000000
     check_alu(x"80000000", x"80000000", ALU_MULHSU, x"C0000000", "MULHSU (-2^31 * 2^31)");
 
-    -- Uji DIV (signed)
-    -- -100 / 7 = -14 (0xFFFFFFF2)
-    check_alu(x"FFFFFF9C", x"00000007", ALU_DIV,  x"FFFFFFF2", "DIV (-100 / 7)");
-    -- Pembagian dengan nol: a / 0 = -1 (0xFFFFFFFF)
-    check_alu(x"12345678", x"00000000", ALU_DIV,  x"FFFFFFFF", "DIV oleh nol");
-    -- Overflow signed: -2147483648 / -1 = -2147483648 (0x80000000)
-    check_alu(x"80000000", x"FFFFFFFF", ALU_DIV,  x"80000000", "DIV overflow");
-
-    -- Uji DIVU (unsigned)
-    -- 0xFFFFFFFF / 3 = 0x55555555
-    check_alu(x"FFFFFFFF", x"00000003", ALU_DIVU, x"55555555", "DIVU (max_u32 / 3)");
-    -- Pembagian dengan nol: a / 0 = 0xFFFFFFFF
-    check_alu(x"0000000A", x"00000000", ALU_DIVU, x"FFFFFFFF", "DIVU oleh nol");
-
-    -- Uji REM (signed)
-    -- -100 rem 7 = -2 (0xFFFFFFFE)
-    check_alu(x"FFFFFF9C", x"00000007", ALU_REM,  x"FFFFFFFE", "REM (-100 % 7)");
-    -- Sisa bagi dengan nol: a rem 0 = a
-    check_alu(x"FFFFFF9C", x"00000000", ALU_REM,  x"FFFFFF9C", "REM oleh nol");
-    -- Overflow signed: -2147483648 rem -1 = 0
-    check_alu(x"80000000", x"FFFFFFFF", ALU_REM,  x"00000000", "REM overflow");
-
-    -- Uji REMU (unsigned)
-    -- 0xFFFFFFFF rem 10 = 5
-    check_alu(x"FFFFFFFF", x"0000000A", ALU_REMU, x"00000005", "REMU (max_u32 % 10)");
-    -- Sisa bagi dengan nol: a rem 0 = a
-    check_alu(x"12345678", x"00000000", ALU_REMU, x"12345678", "REMU oleh nol");
-
-    report "tb_mul: SEMUA UJI PERKALIAN & PEMBAGIAN RV32IM LULUS" severity note;
+    report "tb_mul: SEMUA UJI PERKALIAN RV32IM LULUS" severity note;
     wait;
   end process;
 
