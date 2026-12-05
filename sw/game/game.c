@@ -24,7 +24,7 @@
 #define PLAYER_W     7
 #define PLAYER_H     5
 #define PLAYER_Y     110
-#define PLAYER_SPEED 24      /* 1.5 piksel/frame (x16). */
+#define PLAYER_SPEED 24      /* 1.5 piksel/frame (x16) */
 #define PLAYER_LIVES 3
 #define FIRE_COOLDOWN 12
 
