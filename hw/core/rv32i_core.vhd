@@ -46,13 +46,14 @@ entity rv32i_core is
 end entity rv32i_core;
 
 architecture rtl of rv32i_core is
-  type state_t is (S_FETCH, S_EXEC, S_LOAD, S_HALT);
+  type state_t is (S_FETCH, S_EXEC, S_LOAD, S_DIV, S_DIV_WB, S_HALT);
   signal state : state_t := S_FETCH;
   signal pc    : unsigned(31 downto 0) := unsigned(RESET_PC);
 
   signal instr  : std_logic_vector(31 downto 0);
   signal opcode : std_logic_vector(6 downto 0);
   signal funct3 : std_logic_vector(2 downto 0);
+  signal funct7 : std_logic_vector(6 downto 0);
   signal f7b5   : std_logic;
   signal rd, rs1, rs2 : std_logic_vector(4 downto 0);
 
@@ -72,6 +73,18 @@ architecture rtl of rv32i_core is
   signal rf_wdata   : std_logic_vector(31 downto 0);
   signal load_data  : std_logic_vector(31 downto 0);
   signal illegal    : std_logic;
+
+  -- Pembagi sekuensial 32-siklus (DIV/DIVU/REM/REMU)
+  signal is_div_op       : std_logic;
+  signal div_q, div_rem  : unsigned(31 downto 0) := (others => '0');
+  signal div_den         : unsigned(31 downto 0) := (others => '0');
+  signal div_cnt         : integer range 0 to 31 := 0;
+  signal div_q_neg       : std_logic := '0';
+  signal div_r_neg       : std_logic := '0';
+  signal div_is_rem      : std_logic := '0';
+  signal div_special     : std_logic := '0';
+  signal div_special_res : std_logic_vector(31 downto 0) := (others => '0');
+  signal div_result      : std_logic_vector(31 downto 0);
 begin
 
   -- ---------------------------------------------------------------------------
@@ -88,6 +101,7 @@ begin
   funct3 <= instr(14 downto 12);
   rs1    <= instr(19 downto 15);
   rs2    <= instr(24 downto 20);
+  funct7 <= instr(31 downto 25);
   f7b5   <= instr(30);
 
   imm_i <= unsigned(resize(signed(instr(31 downto 20)), 32));
@@ -104,24 +118,32 @@ begin
               rd_data => rf_wdata, rs1_data => rs1_val, rs2_data => rs2_val);
 
   -- ---------------------------------------------------------------------------
-  -- ALU decoder: funct3 (+ instr[30]) -> operasi ALU
+  -- ALU decoder: funct3 (+ funct7 / instr[30]) -> operasi ALU
   -- ---------------------------------------------------------------------------
-  process (funct3, f7b5, opcode)
+  process (funct3, f7b5, funct7, opcode)
   begin
-    case funct3 is
-      when "000" =>
-        if opcode = OPC_OP and f7b5 = '1' then alu_op <= ALU_SUB; else alu_op <= ALU_ADD; end if;
-      when "001" => alu_op <= ALU_SLL;
-      when "010" => alu_op <= ALU_SLT;
-      when "011" => alu_op <= ALU_SLTU;
-      when "100" => alu_op <= ALU_XOR;
-      when "101" =>
-        if f7b5 = '1' then alu_op <= ALU_SRA; else alu_op <= ALU_SRL; end if;
-      when "110" => alu_op <= ALU_OR;
-      when others => alu_op <= ALU_AND;
-    end case;
-    -- [PENGEMBANGAN] Ekstensi M: bila opcode = OPC_OP dan instr[31:25] = "0000001",
-    --                pilih operasi mul/mulh/div/rem sesuai funct3.
+    if opcode = OPC_OP and funct7 = "0000001" then
+      case funct3 is
+        when "000"  => alu_op <= ALU_MUL;
+        when "001"  => alu_op <= ALU_MULH;
+        when "010"  => alu_op <= ALU_MULHSU;
+        when "011"  => alu_op <= ALU_MULHU;
+        when others => alu_op <= ALU_ADD;
+      end case;
+    else
+      case funct3 is
+        when "000" =>
+          if opcode = OPC_OP and f7b5 = '1' then alu_op <= ALU_SUB; else alu_op <= ALU_ADD; end if;
+        when "001" => alu_op <= ALU_SLL;
+        when "010" => alu_op <= ALU_SLT;
+        when "011" => alu_op <= ALU_SLTU;
+        when "100" => alu_op <= ALU_XOR;
+        when "101" =>
+          if f7b5 = '1' then alu_op <= ALU_SRA; else alu_op <= ALU_SRL; end if;
+        when "110" => alu_op <= ALU_OR;
+        when others => alu_op <= ALU_AND;
+      end case;
+    end if;
   end process;
 
   alu_b <= rs2_val when opcode = OPC_OP else std_logic_vector(imm_i);
@@ -229,13 +251,36 @@ begin
     end case;
   end process;
 
+  is_div_op <= '1' when opcode = OPC_OP and funct7 = "0000001" and funct3(2) = '1' else '0';
+
   -- ---------------------------------------------------------------------------
-  -- Write-back
+  -- Hasil pembagian & Write-back
   -- ---------------------------------------------------------------------------
-  process (state, opcode, imm_u, pc, pc_plus4, alu_y, load_data)
+  process (div_special, div_special_res, div_is_rem, div_q, div_rem, div_q_neg, div_r_neg)
+  begin
+    if div_special = '1' then
+      div_result <= div_special_res;
+    elsif div_is_rem = '1' then
+      if div_r_neg = '1' then
+        div_result <= std_logic_vector(-signed(div_rem));
+      else
+        div_result <= std_logic_vector(div_rem);
+      end if;
+    else
+      if div_q_neg = '1' then
+        div_result <= std_logic_vector(-signed(div_q));
+      else
+        div_result <= std_logic_vector(div_q);
+      end if;
+    end if;
+  end process;
+
+  process (state, opcode, imm_u, pc, pc_plus4, alu_y, load_data, div_result)
   begin
     if state = S_LOAD then
       rf_wdata <= load_data;
+    elsif state = S_DIV_WB then
+      rf_wdata <= div_result;
     else
       case opcode is
         when OPC_LUI            => rf_wdata <= std_logic_vector(imm_u);
@@ -246,12 +291,16 @@ begin
     end if;
   end process;
 
-  rf_we <= '1' when (state = S_EXEC and writes_rd = '1') or state = S_LOAD else '0';
+  rf_we <= '1' when (state = S_EXEC and writes_rd = '1' and is_div_op = '0') or
+                    state = S_LOAD or state = S_DIV_WB else '0';
 
   -- ---------------------------------------------------------------------------
   -- Mesin keadaan
   -- ---------------------------------------------------------------------------
   process (clk)
+    variable is_s     : std_logic;
+    variable rem_next : unsigned(32 downto 0);
+    variable rem_sub  : unsigned(32 downto 0);
   begin
     if rising_edge(clk) then
       if rst = '1' then
@@ -266,11 +315,66 @@ begin
               state <= S_HALT;
             elsif opcode = OPC_LOAD then
               state <= S_LOAD;
+            elsif is_div_op = '1' then
+              div_is_rem <= funct3(1);
+              is_s := not funct3(0);
+              if rs2_val = x"00000000" then
+                div_special <= '1';
+                if funct3(1) = '1' then
+                  div_special_res <= rs1_val;
+                else
+                  div_special_res <= x"FFFFFFFF";
+                end if;
+                state <= S_DIV_WB;
+              elsif is_s = '1' and rs1_val = x"80000000" and rs2_val = x"FFFFFFFF" then
+                div_special <= '1';
+                if funct3(1) = '1' then
+                  div_special_res <= x"00000000";
+                else
+                  div_special_res <= x"80000000";
+                end if;
+                state <= S_DIV_WB;
+              else
+                div_special <= '0';
+                div_q_neg   <= is_s and (rs1_val(31) xor rs2_val(31));
+                div_r_neg   <= is_s and rs1_val(31);
+                if is_s = '1' and rs1_val(31) = '1' then
+                  div_q <= unsigned(-signed(rs1_val));
+                else
+                  div_q <= unsigned(rs1_val);
+                end if;
+                if is_s = '1' and rs2_val(31) = '1' then
+                  div_den <= unsigned(-signed(rs2_val));
+                else
+                  div_den <= unsigned(rs2_val);
+                end if;
+                div_rem <= (others => '0');
+                div_cnt <= 31;
+                state   <= S_DIV;
+              end if;
             else
               pc    <= pc_next;
               state <= S_FETCH;
             end if;
           when S_LOAD =>
+            pc    <= pc_plus4;
+            state <= S_FETCH;
+          when S_DIV =>
+            rem_next := unsigned(std_logic_vector(div_rem) & div_q(31));
+            if rem_next >= ('0' & div_den) then
+              rem_sub := rem_next - ('0' & div_den);
+              div_rem <= rem_sub(31 downto 0);
+              div_q   <= div_q(30 downto 0) & '1';
+            else
+              div_rem <= rem_next(31 downto 0);
+              div_q   <= div_q(30 downto 0) & '0';
+            end if;
+            if div_cnt = 0 then
+              state <= S_DIV_WB;
+            else
+              div_cnt <= div_cnt - 1;
+            end if;
+          when S_DIV_WB =>
             pc    <= pc_plus4;
             state <= S_FETCH;
           when S_HALT =>

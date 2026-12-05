@@ -20,9 +20,15 @@ end entity alu;
 architecture rtl of alu is
 begin
   process (a, b, op)
-    variable sh : integer range 0 to 31;
+    variable sh      : integer range 0 to 31;
+    variable prod_ss : signed(63 downto 0);
+    variable prod_uu : unsigned(63 downto 0);
+    variable prod_su : signed(65 downto 0);
   begin
     sh := to_integer(unsigned(b(4 downto 0)));
+    prod_ss := signed(a) * signed(b);
+    prod_uu := unsigned(a) * unsigned(b);
+    prod_su := signed(a(31) & a) * signed('0' & b);
     case op is
       when ALU_ADD  => result <= std_logic_vector(unsigned(a) + unsigned(b));
       when ALU_SUB  => result <= std_logic_vector(unsigned(a) - unsigned(b));
@@ -36,7 +42,10 @@ begin
       when ALU_SRA  => result <= std_logic_vector(shift_right(signed(a), sh));
       when ALU_OR   => result <= a or b;
       when ALU_AND  => result <= a and b;
-      -- [PENGEMBANGAN] Ekstensi M: when ALU_MUL => ...
+      when ALU_MUL    => result <= std_logic_vector(prod_ss(31 downto 0));
+      when ALU_MULH   => result <= std_logic_vector(prod_ss(63 downto 32));
+      when ALU_MULHSU => result <= std_logic_vector(prod_su(63 downto 32));
+      when ALU_MULHU  => result <= std_logic_vector(prod_uu(63 downto 32));
       when others   => result <= (others => '0');
     end case;
   end process;
